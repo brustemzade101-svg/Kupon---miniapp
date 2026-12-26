@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kupon Köməkçisi</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 16px;
+      background: var(--tg-theme-bg-color, #111318);
+      color: var(--tg-theme-text-color, #f3f4f6);
+    }
+    .card {
+      background: var(--tg-theme-secondary-bg-color, #1b1f2a);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    input, button {
+      width: 100%;
+      box-sizing: border-box;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.14);
+      padding: 11px 12px;
+      font-size: 15px;
+    }
+    input {
+      background: rgba(0,0,0,0.2);
+      color: inherit;
+      margin-bottom: 10px;
+    }
+    button {
+      background: var(--tg-theme-button-color, #2563eb);
+      color: var(--tg-theme-button-text-color, #fff);
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h3 style="margin:0 0 10px;">Yeni Seçim Əlavə Et</h3>
+    <input id="matchInput" placeholder="Matç (məs: Porto - Benfica)" />
+    <input id="pickInput" placeholder="Seçim (məs: 2.5 Üst)" />
+    <input id="oddInput" type="number" step="0.01" placeholder="Əmsal (məs: 1.75)" />
+    <button onclick="addLeg()">Kupona Əlavə Et</button>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 10px;">Aktiv Kupon</h3>
+    <div id="legsList"></div>
+    <hr style="opacity:0.15; margin:12px 0;" />
+    <input id="stakeInput" type="number" step="0.5" value="10" oninput="renderCoupon()" placeholder="Mərc məbləği" />
+    <div id="summaryBox" style="margin-top:10px; line-height:1.6;"></div>
+    <button style="margin-top:10px;" onclick="saveCoupon()">Kuponu Yadda Saxla</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    let legs = JSON.parse(localStorage.getItem("draft_legs") || "[]");
+
+    function addLeg() {
+      const match = document.getElementById("matchInput").value.trim() || "Seçim";
+      const pick = document.getElementById("pickInput").value.trim() || "Bazar";
+      const odd = parseFloat(document.getElementById("oddInput").value);
+      if (!(odd > 1)) return;
+
+      legs.push({ id: Date.now(), match, pick, odd });
+      localStorage.setItem("draft_legs", JSON.stringify(legs));
+      document.getElementById("oddInput").value = "";
+      renderCoupon();
+    }
+
+    function removeLeg(id) {
+      legs = legs.filter(x => x.id !== id);
+      localStorage.setItem("draft_legs", JSON.stringify(legs));
+      renderCoupon();
+    }
+
+    function renderCoupon() {
+      const list = document.getElementById("legsList");
+      const stake = parseFloat(document.getElementById("stakeInput").value) || 0;
+
+      if (!legs.length) {
+        list.innerHTML = "<div style='opacity:0.7;'>Hələ seçim əlavə olunmayıb.</div>";
+        document.getElementById("summaryBox").innerHTML = "";
+        return;
+      }
+
+      list.innerHTML = legs.map(l => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08);">
+          <div>
+            <strong>${l.match}</strong> — ${l.pick} <span style="opacity:0.8;">(@${l.odd.toFixed(2)})</span>
+          </div>
+          <button style="width:auto;padding:6px 10px;" onclick="removeLeg(${l.id})">Sil</button>
+        </div>
+      `).join("");
+
+      const totalOdd = legs.reduce((acc, l) => acc * l.odd, 1);
+      const payout = stake * totalOdd;
+      document.getElementById("summaryBox").innerHTML = `
+        Seçim sayı: <b>${legs.length}</b><br>
+        Ümumi əmsal: <b>${totalOdd.toFixed(2)}</b><br>
+        Potensial dönüş: <b>${payout.toFixed(2)}</b> (Xalis: ${(payout - stake).toFixed(2)})
+      `;
+    }
+
+    function saveCoupon() {
+      if (!legs.length) return;
+      const stake = parseFloat(document.getElementById("stakeInput").value) || 0;
+      const history = JSON.parse(localStorage.getItem("saved_coupons") || "[]");
+      history.unshift({
+        id: Date.now(),
+        date: new Date().toLocaleString("az-AZ"),
+        stake,
+        legs: [...legs],
+        status: "Gözləyir"
+      });
+      localStorage.setItem("saved_coupons", JSON.stringify(history));
+      legs = [];
+      localStorage.removeItem("draft_legs");
+      renderCoupon();
+      alert("Kupon yadda saxlandı.");
+    }
+
+    renderCoupon();
+  </script>
+</body>
+</html>
